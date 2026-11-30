@@ -1,0 +1,252 @@
+{
+  "name": "WhatsApp → Agente Sorriso Claro",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "whatsapp-sorriso",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "w1",
+      "name": "Verificação Meta (GET)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -200
+      ],
+      "webhookId": "whatsapp-sorriso-get"
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = $input.first().json.query ?? {};\nconst ok = q[\"hub.mode\"] === \"subscribe\" && q[\"hub.verify_token\"] === \"TROQUE-ESTE-TOKEN-DE-VERIFICACAO\";\nreturn [{ json: { ok, challenge: ok ? String(q[\"hub.challenge\"]) : \"forbidden\" } }];"
+      },
+      "id": "w2",
+      "name": "Conferir token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.challenge }}",
+        "options": {
+          "responseCode": "={{ $json.ok ? 200 : 403 }}"
+        }
+      },
+      "id": "w3",
+      "name": "Devolver challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-sorriso",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "w4",
+      "name": "Mensagem Meta (POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "whatsapp-sorriso-post"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Uma saída por mensagem recebida. Status (entregue/lida) são ignorados.\n// Celular brasileiro: a Meta às vezes manda o \"from\" SEM o 9 (55 + DDD + 8 dígitos), e responder para esse\n// número falha (ex.: erro 131030 com o número de teste). \"para\" devolve o 9; \"de\" fica igual (chave da memória).\nconst celularBR = (n) => /^55\\d{2}[6-9]\\d{7}$/.test(n) ? n.slice(0, 4) + \"9\" + n.slice(4) : n;\nconst out = [];\nfor (const entry of $input.first().json.body?.entry ?? []) {\n  for (const change of entry.changes ?? []) {\n    const v = change.value ?? {};\n    for (const m of v.messages ?? []) {\n      out.push({ json: {\n        de: m.from,\n        para: celularBR(m.from),\n        phone_number_id: v.metadata?.phone_number_id,\n        tipo: m.type,\n        texto: m.type === \"text\" ? m.text?.body ?? \"\" : \"\",\n      } });\n    }\n  }\n}\nreturn out;"
+      },
+      "id": "w5",
+      "name": "Extrair mensagens",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.tipo }}",
+              "rightValue": "text",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w6",
+      "name": "É texto?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/agente-sorriso",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ conversation_id: 'wa-' + $json.de, message: $json.texto }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "w7",
+      "name": "Chamar agente",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/{{ $('Extrair mensagens').item.json.phone_number_id }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Extrair mensagens').item.json.para, type: 'text', text: { body: $json.reply } }) }}",
+        "options": {}
+      },
+      "id": "w8",
+      "name": "Responder no WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/{{ $json.phone_number_id }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.para, type: 'text', text: { body: 'Por enquanto eu só consigo ler mensagens de texto. Pode escrever sua dúvida?' } }) }}",
+        "options": {}
+      },
+      "id": "w9",
+      "name": "Avisar: só texto",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Verificação Meta (GET)": {
+      "main": [
+        [
+          {
+            "node": "Conferir token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir token": {
+      "main": [
+        [
+          {
+            "node": "Devolver challenge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mensagem Meta (POST)": {
+      "main": [
+        [
+          {
+            "node": "Extrair mensagens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair mensagens": {
+      "main": [
+        [
+          {
+            "node": "É texto?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É texto?": {
+      "main": [
+        [
+          {
+            "node": "Chamar agente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar: só texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chamar agente": {
+      "main": [
+        [
+          {
+            "node": "Responder no WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

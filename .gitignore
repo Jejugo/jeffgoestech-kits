@@ -1,0 +1,8 @@
+# chaves nunca vão para o repositório
+.env
+.env.*
+!.env.example
+.DS_Store
+node_modules/
+# saídas que quem roda o teste gera na pasta do kit
+*/resultados-*.csv
