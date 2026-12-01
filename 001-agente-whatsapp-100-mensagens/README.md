@@ -1,6 +1,6 @@
 # 100 mensagens para testar o seu agente de atendimento
 
-Kit do vídeo "Testei um agente de IA no WhatsApp com 100 mensagens", do canal Jeff Goes | IA e automação ([@jeffgoestech](https://www.youtube.com/@jeffgoestech)).
+Kit do vídeo [Meu agente de IA no WhatsApp INVENTOU uma resposta](https://youtu.be/aix1VpIvowM), do canal Jeff Goes | IA e automação ([@jeffgoestech](https://www.youtube.com/@jeffgoestech)).
 
 A ideia é simples: antes de colocar um cliente na frente do seu atendente automático, manda mensagem difícil pra ele e lê o que volta.
 
